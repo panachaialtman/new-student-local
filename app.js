@@ -1733,7 +1733,7 @@
   }
 
   function renderStudentForm(category = state.activeCategory) {
-    if (!Object.hasOwn(CASE_TYPES, category)) category = 'normal';
+    if (!Object.hasOwn(CASE_TYPES, category) || LETTER_CASES[category]) category = 'normal';
     el('studentModalTitle').textContent = 'Add ' + CASE_TYPES[category].entry;
     const typePanel = el('studentCaseTypePanel');
     typePanel.innerHTML = `
@@ -1938,10 +1938,28 @@
   function applyRememberedStudentToEntry(record) {
     const s=record?.student||{},p=record?.passport||{},v=record?.visa||{},a=record?.academic||{};
     const sx=s.extra_data&&typeof s.extra_data==='object'?s.extra_data:{},ax=a.extra_data&&typeof a.extra_data==='object'?a.extra_data:{};
+    if(LETTER_CASES[state.activeCategory]){
+      const kind=state.activeCategory;
+      openNewLetterCase(kind);
+      queueMicrotask(()=>{
+        const form=el(LETTER_CASES[kind].form);
+        const name=String(s.full_name || '').trim();
+        const hasTitle=/^(MR\.?|MRS\.?|MISS|MS\.?)\s+/i.test(name);
+        const prefix=s.title?BrowserDocx.formattedTitle(s.title):'';
+        const values={fullName:hasTitle?name:[prefix,name].filter(Boolean).join(' '),
+          studentId:s.student_id || '',nationalityThai:s.nationality_th || '',
+          passportNo:p.passport_number || '',passportExpiry:p.expiry_date || '',
+          currentStayUntil:v.visa_expiry_date || '',birthDate:s.birth_date || '',
+          majorThai:a.major_th || '',facultyThai:a.faculty_th || ''};
+        for(const [field,value] of Object.entries(values))if(value&&form.elements[field])form.elements[field].value=value;
+        LETTER_CASES[kind].preview();
+      });
+      return;
+    }
     const entryOpen = !el('studentModal').classList.contains('hidden');
     const openingTransfer = entryOpen ? el('studentForm').elements.caseCategory?.value === 'transfer'
       : el('workspaceView').classList.contains('active') && state.activeCategory === 'transfer';
-    const rememberedCategory = Object.hasOwn(CASE_TYPES, sx.caseCategory) ? sx.caseCategory : 'normal';
+    const rememberedCategory = Object.hasOwn(CASE_TYPES, sx.caseCategory) && !LETTER_CASES[sx.caseCategory] ? sx.caseCategory : 'normal';
     const category = openingTransfer ? 'transfer' : rememberedCategory;
     const program = programByKey(rememberedProgramKey(record));
     state.activeDraftId=null;resetEntryCategorySnapshots();renderStudentForm(category);
@@ -3527,7 +3545,7 @@
     el('menuToggle')?.addEventListener('click', () => el('sidebar').classList.toggle('open'));
     el('addStudentBtn').addEventListener('click',()=>{
       if(el('customView')?.classList.contains('active')){window.BUICCustomLetters?.newCase();return;}
-      const kind=LETTER_CASES[state.activeCategory]&&el('workspaceView').classList.contains('active')?state.activeCategory:null;
+      const kind=LETTER_CASES[state.activeCategory]?state.activeCategory:null;
       if(kind)openNewLetterCase(kind);
       else openNewStudentForm();
     });

@@ -136,6 +136,15 @@ try {
     await close(kind+'LetterModal');
     console.log('PASS '+kind+' shared grouping, search, multi-select, department table, Excel, exact Word text/styles and draft resumption');
   }
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('buic-student-memory-selected',{detail:{
+    student:{student_id:'1690123000',full_name:'Remembered Student',title:'MR',nationality_th:'เมียนมา'},
+    passport:{passport_number:'MEMORY-QA',expiry_date:'2032-09-08'},visa:{visa_expiry_date:'2027-01-31'}
+  }})));
+  await page.locator('#criminalLetterModal').waitFor();
+  assert.equal(await page.locator('#studentModal').isVisible(),false);
+  assert.equal(await page.locator('#criminalLetterForm [name="studentId"]').inputValue(),'1690123000');
+  assert.equal(await page.locator('#criminalLetterForm [name="fullName"]').inputValue(),'Mr. Remembered Student');
+  await close('criminalLetterModal');
   const before=await stored();assert.equal(before.letterCases.length,6);assert.equal(before.cases.length,1);assert.equal(before.drafts.length,3);
   await page.locator('.nav-item[data-view="settings"]').click();await page.locator('[data-settings-tab="data"]').click();
   const backupPromise=page.waitForEvent('download');await page.locator('#backupBtn').click();await backupPromise;
@@ -152,7 +161,8 @@ try {
   await page.reload();await page.locator('[data-case-id="normal-preserved"]').waitFor();
   await open('cancel');assert.equal(await rows().count(),2);assert.match(await rows().first().textContent(),/Last printed \/ downloaded:/);
   await page.setViewportSize({width:390,height:844});await open('graduated');assert.equal(await rows().count(),2);
-  await page.locator('#selectAll').click();await page.locator('#departmentTableBtn').click();
+  for(const row of await rows().all())await row.locator('[data-case-select]').click();
+  await page.locator('#departmentTableBtn').click();
   assert.equal(await page.locator('.department-table tbody tr').count(),2);
   await page.screenshot({path:'test-results/special-case-department-mobile.png'});
   assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
