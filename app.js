@@ -2156,7 +2156,7 @@
         <strong>${rows.length} selected case${rows.length === 1 ? '' : 's'}</strong>
         <span>Oldest case first — the same order used by Generate letters and Generate list.</span>
       </div>
-      <p class="department-help" id="departmentHelp">Edit or fill missing details before copying. Rows copy without headings; dates use MMM D, YYYY. Sign dates use the latest matching generated letter when available, otherwise today. Changing a visa or passport expiry recalculates Extend until using the case's extension setting and passport expiry. Check the dates before copying. Edits apply only to this table while this page is open.</p>
+      <p class="department-help" id="departmentHelp">Edit or fill missing details before copying. Copy produces nine Excel columns without headings. Dates use MMM D, YYYY. These edits apply to this table while the page is open.</p>
       <div class="department-table-wrap" tabindex="0" role="region" aria-label="Editable department table">
         <table class="department-table" aria-describedby="departmentHelp">
           <thead><tr>${ExcelExport.departmentHeaders.map(header => `<th scope="col">${escapeHtml(header)}</th>`).join('')}</tr></thead>
@@ -2185,12 +2185,13 @@
     const input = event.target.closest('[data-department-id][data-department-field]');
     if (!input || !departmentFields.has(input.dataset.departmentField)) return;
     const id = input.dataset.departmentId, field = input.dataset.departmentField;
+    const item = workspaceCaseRows().find(candidate => String(candidate.id) === id);
+    const recalculate = (field === 'visaExpiry' || field === 'passportExpiry') && item && !LETTER_CASES[item.caseCategory];
     const edits = { ...(departmentEdits.get(id) || {}), [field]: input.value };
-    if (field === 'visaExpiry' || field === 'passportExpiry') delete edits.extendUntil;
+    if (recalculate) delete edits.extendUntil;
     departmentEdits.set(id, edits);
     if (input.type === 'date') input.parentElement.querySelector('small').textContent = ExcelExport.formatDepartmentDate(input.value) || 'Select date';
-    if (field === 'visaExpiry' || field === 'passportExpiry') {
-      const item = workspaceCaseRows().find(candidate => String(candidate.id) === id);
+    if (recalculate) {
       const extension = input.closest('tr').querySelector('[data-department-field="extendUntil"]');
       if (item && extension) {
         extension.value = departmentRows([item])[0].extendUntil;

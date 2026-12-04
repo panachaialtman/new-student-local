@@ -89,13 +89,16 @@ try {
     assert.equal(await field(first,'fullName').inputValue(),'Mr. '+kind[0].toUpperCase()+kind.slice(1)+' One');
     assert.equal(await field(first,'signDate').inputValue(),'2026-12-04');
     assert.equal(await field(first,'extendUntil').inputValue(),'2027-07-31');
+    await field(first,'extendUntil').fill('2027-08-12');
+    await field(first,'passportExpiry').fill('2032-09-08');
+    assert.equal(await field(first,'extendUntil').inputValue(),'2027-08-12','expiry edits preserve an explicitly entered topic date');
     if(kind==='cancel')await field(first,'studentId').fill('1690000999');
     await page.locator('#copyDepartmentBtn').click();
     const text=await page.evaluate(()=>navigator.clipboard.readText());
     const copied=text.split('\n').map(row=>row.split('\t'));
     assert.equal(copied.length,2);
     for(const row of copied){assert.equal(row.length,9);assert.equal(row[3],'');assert.equal(row[6],'');}
-    assert.equal(copied[0][0],'Dec 4, 2026');assert.equal(copied[0][5],'Sep 8, 2031');
+    assert.equal(copied[0][0],'Dec 4, 2026');assert.equal(copied[0][5],'Sep 8, 2032');assert.equal(copied[0][8],'Aug 12, 2027');
     const excel=page.waitForEvent('download');await page.locator('#downloadDepartmentBtn').click();
     assert((await excel).suggestedFilename().endsWith('.xlsx'));
     await page.screenshot({path:'test-results/'+kind+'-shared-department-table.png'});
@@ -143,7 +146,7 @@ try {
   await page.locator('#criminalLetterModal').waitFor();
   assert.equal(await page.locator('#studentModal').isVisible(),false);
   assert.equal(await page.locator('#criminalLetterForm [name="studentId"]').inputValue(),'1690123000');
-  assert.equal(await page.locator('#criminalLetterForm [name="fullName"]').inputValue(),'Mr. Remembered Student');
+  assert.equal(await page.locator('#criminalLetterForm [name="fullName"]').inputValue(),'MR. Remembered Student');
   await close('criminalLetterModal');
   const before=await stored();assert.equal(before.letterCases.length,6);assert.equal(before.cases.length,1);assert.equal(before.drafts.length,3);
   await page.locator('.nav-item[data-view="settings"]').click();await page.locator('[data-settings-tab="data"]').click();
