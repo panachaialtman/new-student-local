@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#101d35" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>BU Visa Case Workspace</title>
-  <link rel="stylesheet" href="styles.css?v=20261107-department-nine" />
+  <link rel="stylesheet" href="styles.css?v=20261204-case-tables" />
   <link rel="stylesheet" href="custom-letter.css?v=20261114-guided-builder" />
 </head>
 <body>
@@ -36,13 +36,13 @@
         <button class="nav-item" data-view="workspace" data-case-category="non_o">
           <span class="nav-icon">↗</span><span>Non-O → ED transfer</span>
         </button>
-        <button class="nav-item" data-view="cancel">
+        <button class="nav-item" data-view="workspace" data-case-category="cancel">
           <span class="nav-icon">×</span><span>Cancel</span>
         </button>
-        <button class="nav-item" data-view="graduated">
+        <button class="nav-item" data-view="workspace" data-case-category="graduated">
           <span class="nav-icon">✓</span><span>Graduated</span>
         </button>
-        <button class="nav-item" data-view="criminal">
+        <button class="nav-item" data-view="workspace" data-case-category="criminal">
           <span class="nav-icon">◇</span><span>Criminal Record</span>
         </button>
         <button class="nav-item" data-view="custom">
@@ -54,7 +54,7 @@
         <button class="nav-item nav-settings" data-view="settings">
           <span class="nav-icon">⚙</span><span>Workspace settings</span>
         </button>
-        <div class="version-row"><span>Visa Workspace</span><span>v0.3.22 Web</span></div>
+        <div class="version-row"><span>Visa Workspace</span><span>v0.3.23 Web</span></div>
       </div>
     </aside>
 
@@ -91,8 +91,8 @@
           <div class="list-header desktop-table">
             <div><button type="button" id="selectAll" class="case-select-all" aria-label="Select all visible cases" aria-pressed="false" title="Select all visible cases">All</button></div>
             <div>Student</div>
-            <div>Program / rule</div>
-            <div>Visa request</div>
+            <div id="programRuleHeader">Program / rule</div>
+            <div id="caseDatesHeader">Visa request</div>
             <div></div>
           </div>
           <div class="case-list" id="caseList"></div>
@@ -105,35 +105,6 @@
       </section>
 
       <section class="view" id="customView" aria-label="Custom letter builder"><div id="customLetterRoot"></div></section>
-
-      <section class="view" id="cancelView" aria-label="Visa cancellation letter">
-        <div class="letter-case-panel content-card">
-          <div class="letter-case-head">
-            <div><h3>Cancellation cases</h3><p>Saved student letters · last printed / downloaded date</p></div>
-          </div>
-          <div class="letter-case-list" id="cancelCaseList"></div>
-        </div>
-      </section>
-
-
-      <section class="view" id="graduatedView" aria-label="Graduated ED Plus letter">
-        <div class="letter-case-panel content-card">
-          <div class="letter-case-head">
-            <div><h3>Graduated cases</h3><p>Saved student letters · last printed / downloaded date</p></div>
-          </div>
-          <div class="letter-case-list" id="graduatedCaseList"></div>
-        </div>
-      </section>
-
-
-      <section class="view" id="criminalView" aria-label="Criminal record request letter">
-        <div class="letter-case-panel content-card">
-          <div class="letter-case-head">
-            <div><h3>Criminal Record cases</h3><p>Saved student letters · last printed / downloaded date</p></div>
-          </div>
-          <div class="letter-case-list" id="criminalCaseList"></div>
-        </div>
-      </section>
 
       <section class="view placeholder-view" id="placeholderView" aria-label="Reserved Current Letter topic"></section>
 
@@ -471,7 +442,7 @@
               <button class="btn primary" type="submit" id="cancelGenerate">Download cancellation letter (.docx)</button>
             </div>
             <p class="cancel-privacy">Student details stay in your browser. The Word file is generated locally and is not automatically signed or submitted to Immigration.</p>
-          </form>
+          <div class="cancel-card-head letter-case-extra-head"><strong>Case details</strong><span>Optional fields for grouping and the department table</span></div><div class="cancel-form-grid"><label class="cancel-field">Case group<select name="labelId" aria-label="Case group"><option value="">Unlabeled</option></select></label><label class="cancel-field">Passport expiry<input name="passportExpiry" type="date" min="1900-01-01" max="2200-12-31" /></label><label class="cancel-field">Visa expiry<input name="currentStayUntil" type="date" min="1900-01-01" max="2200-12-31" /></label><label class="cancel-field">Extend until<input name="extendUntil" type="date" min="1900-01-01" max="2200-12-31" /></label></div></form>
           <aside class="content-card cancel-preview-card">
             <div class="cancel-card-head"><strong>Letter preview</strong><span>Thai · A4</span></div>
             <div class="cancel-paper" id="cancelPreview" aria-live="polite">
@@ -494,6 +465,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn subtle modal-close" type="button" data-close="cancelLetterModal">Cancel</button>
+      <button class="btn subtle" type="button" id="cancelSaveDraft">Save draft</button>
       <button class="btn primary" type="button" id="cancelSaveCase">Add student</button>
     </div>
   </section>
@@ -561,7 +533,7 @@
               <button class="btn primary" id="gradGenerate" type="submit">Download Graduated letter (.docx)</button>
             </div>
             <p class="cancel-privacy">The original Word wording, layout, yellow highlights and bold student fields are retained. The selected signatory’s name and position are inserted without altering the signature paragraph layout.</p>
-          </form>
+          <div class="cancel-card-head letter-case-extra-head"><strong>Case details</strong><span>Optional fields for grouping and the department table</span></div><div class="cancel-form-grid"><label class="cancel-field">Case group<select name="labelId" aria-label="Case group"><option value="">Unlabeled</option></select></label><label class="cancel-field">Student ID<input name="studentId" type="text" maxlength="30" /></label><label class="cancel-field">Passport expiry<input name="passportExpiry" type="date" min="1900-01-01" max="2200-12-31" /></label><label class="cancel-field">Visa expiry<input name="currentStayUntil" type="date" min="1900-01-01" max="2200-12-31" /></label><label class="cancel-field">Extend until<input name="extendUntil" type="date" min="1900-01-01" max="2200-12-31" /></label></div></form>
           <aside class="content-card cancel-preview-card">
             <div class="cancel-card-head"><strong>Letter preview</strong><span>ED Plus · Thai · Buddhist Era</span></div>
             <div class="cancel-paper" aria-live="polite">
@@ -580,6 +552,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn subtle modal-close" type="button" data-close="graduatedLetterModal">Cancel</button>
+      <button class="btn subtle" type="button" id="graduatedSaveDraft">Save draft</button>
       <button class="btn primary" type="button" id="graduatedSaveCase">Add student</button>
     </div>
   </section>
@@ -650,7 +623,7 @@
               <button class="btn primary" type="submit" id="criminalGenerate">Download Criminal Record letter (.docx)</button>
             </div>
             <p class="cancel-privacy">All Word generation happens on your device. The document retains the staff-approved Thai request wording and highlights, with the original signature spacing and contact block.</p>
-          </form>
+          <div class="cancel-card-head letter-case-extra-head"><strong>Case details</strong><span>Optional fields for grouping and the department table</span></div><div class="cancel-form-grid"><label class="cancel-field">Case group<select name="labelId" aria-label="Case group"><option value="">Unlabeled</option></select></label><label class="cancel-field">Student ID<input name="studentId" type="text" maxlength="30" /></label><label class="cancel-field">Passport expiry<input name="passportExpiry" type="date" min="1900-01-01" max="2200-12-31" /></label><label class="cancel-field">Visa expiry<input name="currentStayUntil" type="date" min="1900-01-01" max="2200-12-31" /></label><label class="cancel-field">Extend until<input name="extendUntil" type="date" min="1900-01-01" max="2200-12-31" /></label></div></form>
           <aside class="content-card cancel-preview-card">
             <div class="cancel-card-head"><strong>Letter preview</strong><span>Thai · Criminal record</span></div>
             <div class="cancel-paper" id="criminalPreview" aria-live="polite">
@@ -668,6 +641,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn subtle modal-close" type="button" data-close="criminalLetterModal">Cancel</button>
+      <button class="btn subtle" type="button" id="criminalSaveDraft">Save draft</button>
       <button class="btn primary" type="button" id="criminalSaveCase">Add student</button>
     </div>
   </section>
@@ -761,7 +735,7 @@
   <script src="db.js?v=20261127-transfer"></script>
   <script src="zip.js"></script>
   <script src="builtin-templates.js?v=20261127-transfer"></script>
-  <script src="docx-engine.js?v=20261128-transfer-attachment"></script>
+  <script src="docx-engine.js?v=20261204-case-tables"></script>
   <script src="cancel-letter.js?v=017"></script>
   <script src="graduated-letter.js?v=002"></script>
   <script src="criminal-record-letter.js?v=20261104-original"></script>
@@ -771,7 +745,7 @@
   <script src="custom-letter-references.js?v=20261114-guided-builder"></script>
   <script src="custom-letter-engine.js?v=20261114-guided-builder"></script>
   <script src="custom-letter.js?v=20261114-guided-builder"></script>
-  <script src="app.js?v=20261128-transfer-attachment"></script>
+  <script src="app.js?v=20261204-case-tables"></script>
   <script src="ui-enhancements.js?v=036"></script>
   <script>
     // The standalone escape hatch is offered only when this workspace is embedded.

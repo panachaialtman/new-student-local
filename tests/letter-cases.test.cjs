@@ -30,7 +30,7 @@ assert.equal(entries[0].values.fullName,'MR. EXAMPLE STUDENT');
 assert(letterPrintStamp(sample.lastGeneratedAt).includes('27 Oct 2026'));
 assert.equal(letterPrintStamp(''),'Never');
 for(const kind of ['cancel','graduated','criminal']){
- for(const suffix of ['CaseList','SaveCase','CurrentCaseStatus','LetterModal'])
+ for(const suffix of ['SaveCase','SaveDraft','CurrentCaseStatus','LetterModal'])
   assert(html.includes('id="'+kind+suffix+'"'),'Missing '+kind+suffix);
  assert(app.includes("saveLetterCase('"+kind+"',{generatedAt:new Date().toISOString(),silent:true})"),
    kind+' must store download time after document generation');
@@ -46,7 +46,9 @@ assert(app.includes("letterPrintStamp(item.generatedAt)"),
   'Normal, Exchange and Non-O cases expose the existing generated date');
 assert(app.includes("Last printed / downloaded:"),
   'Use an honest generated/downloaded timestamp instead of asserting physical printing');
-assert(styles.includes('.letter-case-panel')&&styles.includes('.letter-case-row'));
+assert(html.includes('id="caseList"')&&html.includes('id="caseLabelFilter"'));
+assert(app.includes('workspaceCaseRows().filter'),'All topics use the shared case table');
+for(const kind of ['cancel','graduated','criminal'])assert(html.includes('data-case-category="'+kind+'"'));
 assert.equal(fs.readFileSync('cancel-letter.js','utf8').includes('word/document.xml'),true);
 assert.equal(fs.readFileSync('graduated-letter.js','utf8').includes('word/document.xml'),true);
 assert.equal(fs.readFileSync('criminal-record-letter.js','utf8').includes('word/document.xml'),true);

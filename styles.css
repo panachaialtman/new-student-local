@@ -1099,3 +1099,5 @@ body.letter-dialog-open{overflow:hidden}
 @media(max-width:650px){.letter-entry-modal{width:calc(100vw - 14px);max-height:calc(100dvh - 14px)}.letter-entry-modal .modal-body{padding:10px}}
 @media(max-width:650px){.letter-case-panel{padding:15px}.letter-case-row,.letter-case-head{
  align-items:flex-start;flex-direction:column}.letter-case-actions{width:100%}}
+
+.letter-case-extra-head{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}

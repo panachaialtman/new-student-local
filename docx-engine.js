@@ -684,6 +684,16 @@
   }
 
   async function renderCaseLetter(st, issueDate, signatory, options) {
+    const engine=({cancel:window.BUICCancelLetter,graduated:window.BUICGraduatedLetter,
+      criminal:window.BUICCriminalRecord})[st.caseCategory];
+    if(['cancel','graduated','criminal'].includes(st.caseCategory)){
+      if(!engine)throw new Error('Letter generation is unavailable. Refresh this page.');
+      const values={...(st.letterValues || st),issueDate,
+        signatory:st.caseCategory==='cancel'?resolveSignatory(signatory):signatory};
+      const blob=await engine.create(values);
+      const files=await bufferToFiles(await blob.arrayBuffer());
+      return addReviewerBoxToFiles(files,options);
+    }
     const key = letterTemplateKey(st);
     const tpl = await requireTemplate(key);
     const files = ['exchange', 'non_o', 'transfer'].includes(key)

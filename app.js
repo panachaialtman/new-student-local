@@ -39,6 +39,9 @@
     exchange: { label: 'Exchange students', entry: 'Exchange student', icon: '⇄', heading: 'EXCHANGE LETTERS' },
     transfer: { label: 'Transfer', entry: 'Transfer student', icon: '⇥', heading: 'ย้ายสถาบัน' },
     non_o: { label: 'Non-O → ED transfer', entry: 'Non-O transfer', icon: '↗', heading: 'NON-O TRANSFER LETTERS' },
+    cancel: { label: 'Cancel', entry: 'Cancellation', icon: '×', heading: 'STUDENT VISA CANCELLATION' },
+    graduated: { label: 'Graduated', entry: 'Graduated student', icon: '✓', heading: 'GRADUATED · ED PLUS' },
+    criminal: { label: 'Criminal Record', entry: 'Criminal Record', icon: '◇', heading: 'CRIMINAL RECORD LETTER' },
   };
 
   const PROGRAM_TYPE_OPTIONS = [
@@ -215,6 +218,7 @@
     const draft=state.drafts.find(row=>row.id===id);
     if(!draft)return;
     closeModal('draftsModal');
+    if(LETTER_CASES[draft.values.caseCategory]){openLetterDraft(draft);return;}
     state.activeDraftId=draft.id;
     resetEntryCategorySnapshots(draft.values.caseTypeSnapshots);
     renderStudentForm(draft.values.caseCategory);
@@ -485,7 +489,7 @@
       <div class="case-label-setting" data-label-id="${escapeHtml(label.id)}">
         <span class="case-label-swatch" style="--case-label-color:${label.color}"></span>
         <input class="case-label-name" maxlength="42" value="${escapeHtml(label.name)}" aria-label="Group name for ${escapeHtml(label.color)}" />
-        <span class="case-label-count">${state.cases.filter(c => c.labelId === label.id).length} cases</span>
+        <span class="case-label-count">${workspaceCaseRows().filter(c => c.labelId === label.id).length} cases</span>
         <button type="button" class="btn subtle case-label-remove" data-remove-case-label="${escapeHtml(label.id)}">Remove</button>
       </div>`).join('') || '<div class="small-muted">No custom groups. Create a named color to organize cases.</div>';
     const picker = el('newCaseLabelColor');
@@ -521,10 +525,10 @@
       const button=event.target.closest('[data-remove-case-label]');if(!button)return;
       const id=button.dataset.removeCaseLabel;
       const label=caseLabels().find(l=>l.id===id);if(!label)return;
-      const count=state.cases.filter(item=>item.labelId===id).length;
+      const count=workspaceCaseRows().filter(item=>item.labelId===id).length;
       if(count && !confirm('Remove group "'+label.name+'"? Its '+count+' case(s) will become Unlabeled; no student cases are deleted.'))return;
       state.settings.caseLabels=caseLabels().filter(l=>l.id!==id);
-      state.cases.forEach(item=>{if(item.labelId===id)item.labelId='';});
+      workspaceCaseRows().forEach(item=>{if(item.labelId===id)setWorkspaceCaseGroup(item,'');});
       if(state.activeLabelId===id)state.activeLabelId='all';
       persist();renderCaseLabelSettings();renderCaseList();
     });
@@ -745,6 +749,7 @@
   }
 
   function validationFor(caseItem) {
+    if (['cancel','graduated','criminal'].includes(caseItem.caseCategory)) return letterCaseValidation(caseItem);
     const item = normalizeCase(caseItem);
     const missing = [];
     const requiredFields = [
@@ -1178,7 +1183,7 @@
 
   function filteredCases() {
     const q = state.search.trim().toLowerCase();
-    return state.cases.filter((item) => {
+    return workspaceCaseRows().filter((item) => {
       if (item.caseCategory !== state.activeCategory) return false;
       if (state.activeLabelId !== 'all' && (labelForCase(item)?.id || 'unlabeled') !== state.activeLabelId) return false;
       if (!q) return true;
@@ -1231,7 +1236,7 @@
     const select=el('caseLabelFilter');if(!select)return;
     const labels=caseLabels();
     const options=[['all','All groups'],['unlabeled','Unlabeled'],
-      ...labels.map(label=>[label.id,label.name+' ('+state.cases.filter(c=>c.labelId===label.id&&c.caseCategory===state.activeCategory).length+')'])];
+      ...labels.map(label=>[label.id,label.name+' ('+workspaceCaseRows().filter(c=>c.labelId===label.id&&c.caseCategory===state.activeCategory).length+')'])];
     if(!options.some(([value])=>value===state.activeLabelId))state.activeLabelId='all';
     select.innerHTML=options.map(([value,name])=>`<option value="${escapeHtml(value)}" ${state.activeLabelId===value?'selected':''}>${escapeHtml(name)}</option>`).join('');
     if(el('groupCasesToggle')) el('groupCasesToggle').checked=state.groupByLabel;
@@ -1261,10 +1266,11 @@
 
   function renderCaseRow(item) {
     const selected = state.selected.has(item.id);
-    const requestUntil = calculateRequestUntil(item);
-    const capped = isPassportCapped(item);
+    const special=Boolean(LETTER_CASES[item.caseCategory]);
+    const requestUntil = special ? (item.caseCategory==='cancel'?item.cancelDate:item.issueDate) : calculateRequestUntil(item);
+    const capped = !special && isPassportCapped(item);
     const program = programByKey(item.programKey);
-    const programName = displayProgramName(item, program);
+    const programName = special ? (item.caseCategory==='cancel'?(item.reason==='others'?item.otherReason:item.reason):[item.programThai,item.facultyThai].filter(Boolean).join(' · ')) : displayProgramName(item, program);
     const group = labelForCase(item);
     return `
       <div class="case-row ${selected ? 'selected' : ''} ${group ? 'has-case-label' : ''}" data-case-id="${escapeHtml(item.id)}" style="--case-label-color:${group?.color || '#e2e8f0'}">
@@ -1277,11 +1283,11 @@
         </div>
         <div class="case-click program-cell">
           <div class="program-name">${escapeHtml(programName)}</div>
-          <div class="program-sub"><span class="type-chip">${programTypeLabel(item.programType)}</span><span>${escapeHtml(ruleLabel(item))}</span></div>
+          <div class="program-sub"><span class="type-chip">${special ? CASE_TYPES[item.caseCategory].label : programTypeLabel(item.programType)}</span><span>${special ? '' : escapeHtml(ruleLabel(item))}</span></div>
         </div>
         <div class="case-click visa-cell">
-          <div class="visa-primary">${requestUntil ? formatDate(requestUntil) : 'Not available yet'}</div>
-          <div class="visa-secondary">Stay: ${formatDate(item.currentStayUntil)}${capped ? ' · Passport cap' : ''}</div>
+          <div class="visa-primary">${requestUntil ? formatDate(requestUntil) : '—'}</div>
+          <div class="visa-secondary">${special ? 'Passport ' : 'Stay: '}${special ? escapeHtml(item.passportNo || '—') : formatDate(item.currentStayUntil)}${capped ? ' · Passport cap' : ''}</div>
           <div class="visa-secondary">Last printed / downloaded: ${escapeHtml(letterPrintStamp(item.generatedAt))}</div>
         </div>
         <div class="case-click row-chevron">›</div>
@@ -1290,6 +1296,8 @@
 
   function renderCaseList() {
     renderCaseGroupFilter();
+    el('programRuleHeader').textContent=LETTER_CASES[state.activeCategory]?'Topic / details':'Program / rule';
+    el('caseDatesHeader').textContent=LETTER_CASES[state.activeCategory]?'Letter / dates':'Visa request';
     const items = filteredCases();
     el('caseList').innerHTML = groupedCaseRows(items);
     el('emptyState').classList.toggle('hidden', items.length > 0);
@@ -1299,7 +1307,7 @@
         event.stopPropagation();
         toggleSelection(item.id,!state.selected.has(item.id));
       });
-      row.querySelectorAll('.case-click').forEach((cell) => cell.addEventListener('click', () => openDrawer(item.id)));
+      row.querySelectorAll('.case-click').forEach((cell) => cell.addEventListener('click', () => LETTER_CASES[item.caseCategory] ? openLetterCase(item.caseCategory,item.id) : openDrawer(item.id)));
     });
     const allVisible = items.length > 0 && items.every((i) => state.selected.has(i.id));
     const selectAll=el('selectAll');
@@ -1487,7 +1495,7 @@
           <div class="field-grid">
             ${editableSelect('Request option', 'requestRuleOverride', rule, [['six_months','+6 months'],['one_year','+1 year'],['manual','Manual Date']], 'data-request-rule="drawer"')}
             <div class="drawer-field manual-request-field ${rule === 'manual' ? '' : 'hidden'}"><label>Manual request until</label><input data-edit-field="manualRequestUntil" type="date" value="${escapeHtml(item.manualRequestUntil || '')}" /></div>
-            ${editableSelect('Case type · move to another section', 'caseCategory', item.caseCategory, Object.entries(CASE_TYPES).map(([key, type]) => [key, type.label]), 'id="editCaseCategory"')}
+            ${editableSelect('Case type · move to another section', 'caseCategory', item.caseCategory, Object.entries(CASE_TYPES).filter(([key])=>!LETTER_CASES[key]).map(([key, type]) => [key, type.label]), 'id="editCaseCategory"')}
             ${editableSelect('Case group', 'labelId', item.labelId || '', [['','Unlabeled'],...caseLabels().map((group,index)=>[group.id,(index+1)+' · '+group.name])])}
             <div class="case-move-hint">Change the case type and save to move this student. The new letter template will be used.</div>
           </div>
@@ -1732,7 +1740,7 @@
       <p class="type-panel-eyebrow">STEP 1 · CASE TYPE</p>
       <h3>Select student type</h3>
       <div class="type-option-list" role="group" aria-label="Student case type">
-        ${Object.entries(CASE_TYPES).map(([value, { icon, label }]) => `
+        ${Object.entries(CASE_TYPES).filter(([key])=>!LETTER_CASES[key]).map(([value, { icon, label }]) => `
             <button class="type-option" type="button" data-entry-category="${value}" aria-pressed="${category === value}">
               <span class="type-option-icon" aria-hidden="true">${icon}</span>
               <span>${label}</span>
@@ -2033,13 +2041,13 @@
       return;
     }
     const ids=new Set(groupAssignmentIds.filter(caseId=>state.selected.has(caseId)));
-    const items=state.cases.filter(item=>ids.has(item.id) && item.caseCategory===state.activeCategory);
+    const items=workspaceCaseRows().filter(item=>ids.has(item.id) && item.caseCategory===state.activeCategory);
     if (!items.length) {
       closeModal('groupAssignModal');
       toast('Selection changed','Select the cases again and reopen Edit group assign.',true);
       return;
     }
-    items.forEach(item=>{item.labelId=id;});
+    items.forEach(item=>setWorkspaceCaseGroup(item,id));
     persist();
     groupAssignmentIds=[];
     closeModal('groupAssignModal');
@@ -2071,7 +2079,7 @@
   }
 
   function selectedCases() {
-    return sortCasesOldestFirst(state.cases.filter((item) => state.selected.has(item.id) && item.caseCategory === state.activeCategory));
+    return sortCasesOldestFirst(workspaceCaseRows().filter((item) => state.selected.has(item.id) && item.caseCategory === state.activeCategory));
   }
 
   // Table-only edits do not change the underlying student or letter records.
@@ -2080,6 +2088,7 @@
   const departmentFields = new Set(['signDate', 'studentId', 'fullName', 'passportNo', 'passportExpiry', 'visaExpiry', 'extendUntil']);
 
   function departmentSignDate(item) {
+    if(LETTER_CASES[item.caseCategory])return item.issueDate || '';
     const studentId = String(item.studentId || '').trim();
     const documentNo = String(item.documentNo || '').trim();
     if (studentId && documentNo) {
@@ -2112,7 +2121,7 @@
         passportNo: String(item.passportNo || '').trim(),
         passportExpiry,
         visaExpiry,
-        extendUntil: calculateRequestUntil({ ...item, currentStayUntil: visaExpiry, passportExpiry }),
+        extendUntil: LETTER_CASES[item.caseCategory] ? String(item.manualRequestUntil || '') : calculateRequestUntil({ ...item, currentStayUntil: visaExpiry, passportExpiry }),
         ...edits,
       };
     });
@@ -2163,7 +2172,7 @@
     departmentEdits.set(id, edits);
     if (input.type === 'date') input.parentElement.querySelector('small').textContent = ExcelExport.formatDepartmentDate(input.value) || 'Select date';
     if (field === 'visaExpiry' || field === 'passportExpiry') {
-      const item = state.cases.find(candidate => String(candidate.id) === id);
+      const item = workspaceCaseRows().find(candidate => String(candidate.id) === id);
       const extension = input.closest('tr').querySelector('[data-department-field="extendUntil"]');
       if (item && extension) {
         extension.value = departmentRows([item])[0].extendUntil;
@@ -2219,6 +2228,7 @@
   }
 
   function listValidationFor(caseItem) {
+    caseItem = studentListCase(caseItem);
     const missing = [];
     [
       ['documentNo', 'document number'],
@@ -2240,6 +2250,7 @@
   }
 
   function templateKeyForCase(item) {
+    if (LETTER_CASES[item.caseCategory]) return item.caseCategory;
     if (['exchange', 'transfer', 'non_o'].includes(item.caseCategory)) return item.caseCategory;
     return item.programType === 'graduate' ? 'letter76' : 'letter16';
   }
@@ -2269,7 +2280,7 @@
     const letterValidCount = items.filter((item) => validationFor(item).valid).length;
     const listValidCount = items.filter((item) => listValidationFor(item).valid).length;
     const requiredTemplates = [...new Set(items.map(templateKeyForCase))];
-    const lettersTemplatesReady = requiredTemplates.every((key) => Boolean(state.templates[key]));
+    const lettersTemplatesReady = requiredTemplates.every((key) => Boolean(LETTER_CASES[key] || state.templates[key]));
     const listTemplateReady = Boolean(state.templates.studentList);
     const issueDate = todayIso();
     el('batchModalBody').innerHTML = `
@@ -2279,7 +2290,7 @@
           ${items.map((item) => {
             const letterV = validationFor(item);
             const listV = listValidationFor(item);
-            return `<div class="batch-case"><div><strong>${escapeHtml(item.fullName)}</strong><small>Doc ${escapeHtml(item.documentNo || '—')} · ${escapeHtml(item.studentId)} · ${escapeHtml(ruleLabel(item))}${isPassportCapped(item) ? ' · Passport cap: ' + escapeHtml(formatDate(item.passportExpiry)) : ''}</small></div><div class="batch-validations"><span class="validation-pill ${letterV.valid ? 'ok' : 'error'}">LETTER ${letterV.valid ? 'VALID' : `${letterV.missing.length} ISSUE${letterV.missing.length === 1 ? '' : 'S'}`}</span><span class="validation-pill ${listV.valid ? 'ok' : 'error'}">LIST ${listV.valid ? 'VALID' : `${listV.missing.length} ISSUE${listV.missing.length === 1 ? '' : 'S'}`}</span></div></div>`;
+            return `<div class="batch-case"><div><strong>${escapeHtml(item.fullName)}</strong><small>Doc ${escapeHtml(item.documentNo || '—')} · ${escapeHtml(item.studentId)} · ${escapeHtml(LETTER_CASES[item.caseCategory]?CASE_TYPES[item.caseCategory].label:ruleLabel(item))}${isPassportCapped(item) ? ' · Passport cap: ' + escapeHtml(formatDate(item.passportExpiry)) : ''}</small></div><div class="batch-validations"><span class="validation-pill ${letterV.valid ? 'ok' : 'error'}">LETTER ${letterV.valid ? 'VALID' : `${letterV.missing.length} ISSUE${letterV.missing.length === 1 ? '' : 'S'}`}</span><span class="validation-pill ${listV.valid ? 'ok' : 'error'}">LIST ${listV.valid ? 'VALID' : `${listV.missing.length} ISSUE${listV.missing.length === 1 ? '' : 'S'}`}</span></div></div>`;
           }).join('')}
           <div class="validation-summary ${letterValidCount === items.length ? 'good' : 'bad'}">
             <strong>Letters: ${letterValidCount}/${items.length} cases valid.</strong><br>
@@ -2311,6 +2322,7 @@
   async function generateBatch() {
     const items = selectedCases();
     if (!items.length) return;
+    const category=items[0].caseCategory;
     const body = {
       issueDate: el('batchIssueDate').value,
       signatory: el('batchSignatory').value,
@@ -2323,23 +2335,27 @@
     button.textContent = 'Exporting…';
     try {
       const blob = await BrowserDocx.generateBatch(body.students, body.issueDate, body.signatory, body.reviewerBox);
-      const prefix = state.activeCategory === 'transfer' ? 'Transfer_Letters' : 'Visa_Extension_Letters';
+      const prefix = ({transfer:'Transfer_Letters',cancel:'Cancellation_Letters',graduated:'Graduated_Letters',criminal:'Criminal_Record_Letters'})[category] || 'Visa_Extension_Letters';
       const filename = `${prefix}_${body.students.length}_Students_${body.issueDate.replaceAll('-', '')}.docx`;
       downloadBlob(blob, filename);
       const generatedAt = new Date().toISOString();
-      items.forEach((item) => { item.generatedAt = generatedAt; });
+      recordGeneratedCases(items,generatedAt,body.issueDate,body.signatory);
       state.batches.unshift({
         id: uid('batch'), createdAt: generatedAt, issueDate: body.issueDate,
         documentNumbers: items.map((item) => String(item.documentNo || '').trim()),
         students: historyStudentSnapshot(items),
         count: items.length, signatory: body.signatory,
-        outputType: 'letters', category: state.activeCategory, filename,
+        outputType: 'letters', category, filename,
         reviewerBox:body.reviewerBox.reviewBox, reviewerColumns:body.reviewerBox.reviewBox?body.reviewerBox.columnNames:[],
       });
       persist();
       closeModal('batchModal');
       renderWorkspace();
       renderBatchHistory();
+      if(LETTER_CASES[category]){
+        toast('Word file exported',items.length+' '+CASE_TYPES[category].label+' letters were generated.');
+        return;
+      }
       const memoryResult=await rememberCurrentLetterCases(items,'create_letter',body.issueDate,body.signatory,{quiet:true});
       toast('Word file exported', `${items.length} selected letters were generated. Shared Student DB: ${memoryResult.saved} remembered${memoryResult.failed?' · '+memoryResult.failed+' not saved':''}.`,Boolean(memoryResult.failed));
     } catch (err) {
@@ -2355,7 +2371,7 @@
     if (!items.length) return;
     const body = {
       issueDate: el('batchIssueDate').value,
-      students: items.map((item) => ({ ...normalizeCase(item) })),
+      students: items.map((item) => ({ ...normalizeCase(studentListCase(item)) })),
     };
     const button = el('generateListBtn');
     const old = button.textContent;
@@ -2462,6 +2478,8 @@
     if (!confirm(`Delete all ${items.length} selected cases from the local workspace?`)) return;
     const ids = new Set(items.map((item) => item.id));
     state.cases = state.cases.filter((item) => !ids.has(item.id));
+    state.letterCases = state.letterCases.filter(item=>!ids.has(item.id));
+    for(const kind of Object.keys(LETTER_CASES))if(ids.has(state.activeLetterCaseIds[kind]))state.activeLetterCaseIds[kind]=null;
     if (state.activeCaseId && ids.has(state.activeCaseId)) closeDrawer();
     state.selected.clear();
     persist();
@@ -2702,6 +2720,7 @@
   }
 
   function switchView(view, caseCategory = state.activeCategory, placeholderKey = '') {
+    if(LETTER_CASES[view]){caseCategory=view;view='workspace';}
     const placeholders = {
       cancel: 'Cancel',
       graduated: 'Graduated',
@@ -2722,9 +2741,6 @@
     const map = {
       workspace: ['workspaceView', CASE_TYPES[state.activeCategory].label, CASE_TYPES[state.activeCategory].heading],
       placeholder: ['placeholderView', placeholders[placeholderKey] || '', ''],
-      cancel: ['cancelView', 'Cancel', 'STUDENT VISA CANCELLATION'],
-      graduated: ['graduatedView','Graduated','GRADUATED · ED PLUS'],
-      criminal: ['criminalView','Criminal Record','CRIMINAL RECORD LETTER'],
       custom: ['customView','Custom letters','LETTER TEMPLATE BUILDER'],
       batches: ['batchesView', 'Generation history', 'DOCUMENT OUTPUT'],
       programs: ['programsView', 'Academic programs', 'REFERENCE DATA'],
@@ -2742,12 +2758,9 @@
     document.querySelector(activeNav)?.classList.add('active');
     el('pageTitle').textContent = title;
     el('pageEyebrow').textContent = eyebrow;
-    const reserved = view === 'placeholder' || view === 'cancel' || view === 'graduated' || view === 'criminal' || view === 'custom';
+    const reserved = view === 'placeholder' || view === 'custom';
     if (el('draftsBtn')) { el('draftsBtn').hidden = reserved; el('draftsBtn').classList.toggle('hidden', reserved); }
     if (el('addStudentBtn')) { el('addStudentBtn').hidden = view==='placeholder'; el('addStudentBtn').classList.toggle('hidden', view==='placeholder'); }
-    if (view === 'cancel') {updateCancelPreview();renderLetterCases('cancel');}
-    if (view === 'graduated') {updateGraduatedPreview();renderLetterCases('graduated');}
-    if (view === 'criminal') {updateCriminalPreview();renderLetterCases('criminal');}
     if (view === 'custom') window.BUICCustomLetters?.open();
     if (view === 'programs') renderProgramTable();
     if (view === 'batches') renderBatchHistory();
@@ -2757,23 +2770,23 @@
 
 
 
-  // Separate reusable case files for the standalone Current Letter sections.
+  // Existing topic records share the workspace controls while retaining their own form fields.
   // A browser only knows when it generated/downloaded a Word file, not whether
   // the operator later physically printed it.
   const LETTER_CASE_FIELDS=Object.freeze({
     cancel:['documentNo','issueDate','reason','otherReason','fullName','nationalityThai',
-      'passportNo','studentId','cancelDate','signatory'],
+      'passportNo','studentId','cancelDate','signatory','labelId','passportExpiry','currentStayUntil','extendUntil'],
     graduated:['documentNo','issueDate','fullName','birthDate','nationalityThai',
-      'passportNo','majorThai','facultyThai','degreeLevel','signatory'],
+      'passportNo','majorThai','facultyThai','degreeLevel','signatory','studentId','labelId','passportExpiry','currentStayUntil','extendUntil'],
     criminal:['documentNo','issueDate','policePlace','fullName','countryFullThai',
-      'passportNo','nationalityThai','degreeLevel','majorThai','facultyThai','signatory']
+      'passportNo','nationalityThai','degreeLevel','majorThai','facultyThai','signatory','studentId','labelId','passportExpiry','currentStayUntil','extendUntil']
   });
   const LETTER_CASES=Object.freeze({
-    cancel:{form:'cancelLetterForm',list:'cancelCaseList',status:'cancelCurrentCaseStatus',
+    cancel:{form:'cancelLetterForm',status:'cancelCurrentCaseStatus',
       preview:()=>updateCancelPreview()},
-    graduated:{form:'graduatedLetterForm',list:'graduatedCaseList',
+    graduated:{form:'graduatedLetterForm',
       status:'graduatedCurrentCaseStatus',preview:()=>updateGraduatedPreview()},
-    criminal:{form:'criminalLetterForm',list:'criminalCaseList',
+    criminal:{form:'criminalLetterForm',
       status:'criminalCurrentCaseStatus',preview:()=>updateCriminalPreview()}
   });
   function normalizeLetterCases(rows){
@@ -2781,7 +2794,7 @@
     const seen=new Set();
     return rows.filter(x=>x&&typeof x==='object'&&
       typeof x.id==='string'&&x.id.startsWith('letter_')&&
-      LETTER_CASE_FIELDS[x.kind]&&x.values&&typeof x.values==='object'&&
+      Object.hasOwn(LETTER_CASE_FIELDS,x.kind)&&x.values&&typeof x.values==='object'&&
       !Array.isArray(x.values)&&!seen.has(x.id)&&seen.add(x.id))
       .map(x=>({
         id:x.id,kind:x.kind,createdAt:String(x.createdAt||''),
@@ -2789,6 +2802,78 @@
         printCount:Math.max(0,Number(x.printCount)||0),
         values:Object.fromEntries(LETTER_CASE_FIELDS[x.kind].map(k=>[k,String(x.values[k]??'').slice(0,500)]))
       }));
+  }
+  function workspaceCaseRows(){
+    return sortCasesOldestFirst([...state.cases,...state.letterCases.map(item=>({
+      ...item.values,id:item.id,caseCategory:item.kind,createdAt:item.createdAt,
+      generatedAt:item.lastGeneratedAt,labelId:item.values.labelId || '',
+      programKey:item.values.majorThai || '',programThai:item.values.majorThai || '',
+      facultyThai:item.values.facultyThai || '',requestRuleOverride:'manual',
+      manualRequestUntil:item.values.extendUntil || '',
+      letterValues:{...item.values}
+    }))]);
+  }
+  function setWorkspaceCaseGroup(item,labelId){
+    if(LETTER_CASES[item.caseCategory]){
+      const saved=state.letterCases.find(row=>row.id===item.id&&row.kind===item.caseCategory);
+      if(saved)saved.values.labelId=labelId;
+    }else item.labelId=labelId;
+  }
+  function letterCaseFields(item,issueDate=item.issueDate,signatory=item.letterValues.signatory){
+    return {...item.letterValues,issueDate,
+      signatory:item.caseCategory==='cancel'?signatoryProfile(signatory):signatory};
+  }
+  function letterCaseValidation(item){
+    try{
+      const engine=({cancel:window.BUICCancelLetter,graduated:window.BUICGraduatedLetter,
+        criminal:window.BUICCriminalRecord})[item.caseCategory];
+      engine.validate(letterCaseFields(item));
+      return {valid:true,missing:[]};
+    }catch(error){return {valid:false,missing:[error.message || 'Check the letter fields']};}
+  }
+  function studentListCase(item){
+    if(!LETTER_CASES[item.caseCategory])return item;
+    const fullName=String(item.fullName || '').trim();
+    const title=/^(MR\.?|MRS\.?|MISS|MS\.?)\s+/i.exec(fullName);
+    return {...item,title:title?title[1].replace('.','').toUpperCase():'',
+      fullName:title?fullName.slice(title[0].length):fullName};
+  }
+  function recordGeneratedCases(items,generatedAt,issueDate,signatory){
+    for(const item of items){
+      if(!LETTER_CASES[item.caseCategory]){item.generatedAt=generatedAt;continue;}
+      const saved=state.letterCases.find(row=>row.id===item.id&&row.kind===item.caseCategory);
+      if(!saved)continue;
+      saved.lastGeneratedAt=generatedAt;saved.updatedAt=generatedAt;
+      saved.printCount=(Number(saved.printCount)||0)+1;
+      saved.values.issueDate=issueDate;saved.values.signatory=signatory;
+    }
+  }
+  async function saveLetterDraft(kind){
+    const values={...letterCaseValues(kind),caseCategory:kind};
+    const stamp=new Date().toISOString();
+    const existing=state.drafts.find(draft=>draft.id===state.activeDraftId);
+    if(existing){existing.values=values;existing.updatedAt=stamp;}
+    else{
+      const draft={id:uid('draft'),createdAt:stamp,updatedAt:stamp,values};
+      state.drafts.push(draft);state.activeDraftId=draft.id;
+    }
+    setLetterCaseBusy(kind,true);
+    try{
+      if(!await persist())return;
+      renderDraftsModal();closeModal(kind+'LetterModal',true);openModal('draftsModal');
+      toast('Draft saved','Resume this student from Drafts.');
+    }finally{setLetterCaseBusy(kind,false);}
+  }
+  function openLetterDraft(draft){
+    const kind=draft.values.caseCategory;
+    switchView('workspace',kind);state.activeDraftId=draft.id;
+    state.activeLetterCaseIds[kind]=null;
+    letterCaseGroupOptions(kind);
+    const form=el(LETTER_CASES[kind].form);
+    for(const field of LETTER_CASE_FIELDS[kind])if(form.elements[field])form.elements[field].value=draft.values[field] || '';
+    if(kind==='cancel')updateCancelReasonField();
+    LETTER_CASES[kind].preview();renderLetterCases(kind);showLetterCaseDialog(kind);
+    el(kind+'LetterModalTitle').textContent='Edit draft';
   }
   function letterPrintStamp(stamp){
     if(!stamp||!Number.isFinite(Date.parse(stamp)))return 'Never';
@@ -2801,31 +2886,17 @@
       [k,String(f.elements[k]?.value??'').trim()]));
   }
   function renderLetterCases(kind){
-    const cfg=LETTER_CASES[kind],root=el(cfg.list);if(!root)return;
-    const active=state.activeLetterCaseIds[kind];
-    const items=state.letterCases.filter(c=>c.kind===kind)
-      .sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    root.innerHTML=items.length?items.map(c=>`
-      <div class="letter-case-row ${c.id===active?'is-active':''}">
-        <div class="letter-case-info">
-          <strong>${escapeHtml(c.values.fullName||c.values.studentId||c.values.documentNo||'Unnamed case')}</strong>
-          <span>Doc ${escapeHtml(c.values.documentNo||'—')} ·
-            Passport ${escapeHtml(c.values.passportNo||'—')}</span>
-          <small>Last printed / downloaded: <b>${escapeHtml(letterPrintStamp(c.lastGeneratedAt))}</b>
-            ${c.printCount?' · '+c.printCount+' generated':''}</small>
-        </div>
-        <div class="letter-case-actions">
-          <button class="btn subtle" type="button" data-letter-open="${escapeHtml(c.id)}">Open</button>
-          <button class="btn subtle" type="button" data-letter-delete="${escapeHtml(c.id)}">Delete</button>
-        </div>
-      </div>`).join(''):
-      '<p class="letter-cases-empty">No students yet. Click Add student to create a case.</p>';
-    const status=el(cfg.status);
-    const editing=active&&items.some(c=>c.id===active);
+    const cfg=LETTER_CASES[kind];
+    const editing=state.letterCases.some(c=>c.kind===kind&&c.id===state.activeLetterCaseIds[kind]);
     el(kind+'LetterModalTitle').textContent=editing?'Edit student':'Add student';
     el(kind+'SaveCase').textContent=editing?'Save changes':'Add student';
-    if(status)status.textContent=editing?
-      'Editing saved case · Save case or download to record changes':'New case · not saved yet';
+    el(cfg.status).textContent=editing?'Editing saved case':'New case · not saved yet';
+    if(state.activeCategory===kind){renderCaseList();renderSelectionBar();}
+  }
+  function letterCaseGroupOptions(kind){
+    const select=el(LETTER_CASES[kind].form).elements.labelId;
+    select.innerHTML='<option value="">Unlabeled</option>'+caseLabels().map((group,index)=>
+      '<option value="'+escapeHtml(group.id)+'">'+(index+1)+' · '+escapeHtml(group.name)+'</option>').join('');
   }
   async function saveLetterCase(kind,options={}){
     const values=letterCaseValues(kind);
@@ -2846,7 +2917,11 @@
       item.printCount=(Number(item.printCount)||0)+1;
     }
     state.activeLetterCaseIds[kind]=item.id;
+    const draftsBefore=state.drafts;
+    if(state.activeDraftId)state.drafts=state.drafts.filter(draft=>draft.id!==state.activeDraftId);
     const ok=await persist();
+    if(ok)state.activeDraftId=null;else state.drafts=draftsBefore;
+    renderDraftsButton();
     renderLetterCases(kind);
     if(!ok){toast('Save failed','The browser could not save this case; please export a backup.',true);return null;}
     else if(!options.silent)toast('Case saved','The form can now be reopened from this section.');
@@ -2855,6 +2930,8 @@
   function openLetterCase(kind,id){
     const item=state.letterCases.find(c=>c.kind===kind&&c.id===id);
     if(!item)return;
+    state.activeDraftId=null;
+    letterCaseGroupOptions(kind);
     const f=el(LETTER_CASES[kind].form);
     for(const k of LETTER_CASE_FIELDS[kind]){
       if(f.elements[k])f.elements[k].value=item.values[k]??'';
@@ -2868,16 +2945,6 @@
     if(kind==='criminal')f.elements.countryFullThai.dataset.autoFromNationality='';
     LETTER_CASES[kind].preview();renderLetterCases(kind);
     showLetterCaseDialog(kind,true);
-  }
-  async function deleteLetterCase(kind,id){
-    const item=state.letterCases.find(c=>c.kind===kind&&c.id===id);
-    if(!item||!confirm('Delete the saved case for '+(item.values.fullName||'this student')+
-      '? Generated document history will not be deleted.'))return;
-    state.letterCases=state.letterCases.filter(c=>c.id!==id);
-    if(state.activeLetterCaseIds[kind]===id)state.activeLetterCaseIds[kind]=null;
-    if(!await persist()){toast('Delete not saved','Keep this page open and retry local save.',true);return;}
-    renderLetterCases(kind);
-    toast('Saved case deleted','Document history was preserved.');
   }
   let letterDialogReturnFocus=null;
   const letterDialogControls=new Map();
@@ -2911,14 +2978,18 @@
   }
   function openNewLetterCase(kind){
     const f=el(LETTER_CASES[kind].form);
+    state.activeDraftId=null;
     state.activeLetterCaseIds[kind]=null;
+    letterCaseGroupOptions(kind);
     f.reset();
     queueMicrotask(()=>{
       LETTER_CASES[kind].preview();renderLetterCases(kind);showLetterCaseDialog(kind);
     });
   }
   function bindLetterCaseControls(kind){
-    const cfg=LETTER_CASES[kind],f=el(cfg.form),root=el(cfg.list),prefix=kind;
+    const cfg=LETTER_CASES[kind],f=el(cfg.form),prefix=kind;
+    letterCaseGroupOptions(kind);
+    el(kind+'SaveDraft').addEventListener('click',()=>void saveLetterDraft(kind));
     el(prefix+'SaveCase').addEventListener('click',async event=>{
       if(!f.reportValidity())return;
       const button=event.currentTarget;button.disabled=true;
@@ -2943,12 +3014,6 @@
       if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
       else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
     });
-    root.addEventListener('click',event=>{
-      const opened=event.target.closest('[data-letter-open]');
-      if(opened){openLetterCase(kind,opened.dataset.letterOpen);return;}
-      const deleted=event.target.closest('[data-letter-delete]');
-      if(deleted)void deleteLetterCase(kind,deleted.dataset.letterDelete);
-    });
     f.addEventListener('reset',()=>{
       state.activeLetterCaseIds[kind]=null;
       queueMicrotask(()=>renderLetterCases(kind));
@@ -2960,7 +3025,7 @@
     renderLetterCases(kind);
   }
 
-  // Graduated ED Plus: a standalone locally generated document.
+  // Graduated ED Plus document fields and preview.
   function graduatedFields(){
     const f=el('graduatedLetterForm');
     return {documentNo:f.elements.documentNo.value,issueDate:f.elements.issueDate.value,
@@ -3101,7 +3166,7 @@
   }
 
 
-  // Criminal Record request — separate from current student cases.
+  // Criminal Record document fields and preview.
   function criminalFields(){
     const f=el('criminalLetterForm');
     return {documentNo:f.elements.documentNo.value,
@@ -3247,7 +3312,7 @@
     updateCriminalPreview();
   }
 
-  // Cancel Letter is separate from current student cases and the Hub.
+  // Cancellation document fields and preview.
   function getCancelLetterFields(){
     const form=el('cancelLetterForm');
     return {
@@ -3462,7 +3527,7 @@
     el('menuToggle')?.addEventListener('click', () => el('sidebar').classList.toggle('open'));
     el('addStudentBtn').addEventListener('click',()=>{
       if(el('customView')?.classList.contains('active')){window.BUICCustomLetters?.newCase();return;}
-      const kind=['cancel','graduated','criminal'].find(key=>el(key+'View').classList.contains('active'));
+      const kind=LETTER_CASES[state.activeCategory]&&el('workspaceView').classList.contains('active')?state.activeCategory:null;
       if(kind)openNewLetterCase(kind);
       else openNewStudentForm();
     });
@@ -3470,7 +3535,8 @@
       renderDraftsModal();openModal('draftsModal');
     });
     el('newFromDraftsBtn').addEventListener('click',()=>{
-      closeModal('draftsModal');openNewStudentForm();
+      closeModal('draftsModal');
+      if(LETTER_CASES[state.activeCategory])openNewLetterCase(state.activeCategory);else openNewStudentForm();
     });
     el('saveStudentDraftBtn').addEventListener('click',saveStudentDraft);
     el('draftsList').addEventListener('click',event=>{

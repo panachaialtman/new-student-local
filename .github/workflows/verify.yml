@@ -53,6 +53,8 @@ jobs:
           python3 -m http.server 8124 --bind 127.0.0.1 > /tmp/letter-cases-http.log 2>&1 &
           sleep 2
           node tests/letter-case-dialogs-browser.mjs
+      - name: Exercise shared special-case tables and batch letters
+        run: node tests/special-case-table-browser.mjs
       - name: Exercise editable department table and Excel output
         run: node tests/department-table-browser.mjs
       - name: Exercise Custom Letter Builder and generated Word files

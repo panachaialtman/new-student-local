@@ -30,15 +30,15 @@ try{
  await page.waitForFunction(()=>window.BUICWorkspaceAuth?.isAuthenticated()&&document.getElementById('cancelSaveCase'));
  await page.locator('#emptyState').waitFor({state:'visible'});
  const openView=async kind=>{
-  await page.locator(`.nav-item[data-view="${kind}"]`).click();
-  await page.locator(`#${kind}View.active`).waitFor();
+  await page.locator(`.nav-item[data-case-category="${kind}"]`).click();
+  await page.locator('#workspaceView.active').waitFor();
  };
- const rows=kind=>page.locator(`#${kind}CaseList .letter-case-row`);
+ const rows=()=>page.locator('#caseList .case-row');
  const stored=()=>page.evaluate(()=>VisaDB.getState('workspace_v02'));
  for(const kind of kinds){
   await openView(kind);
-  assert.equal(await page.locator(`#${kind}View form`).count(),0);
-  assert.equal(await page.locator(`#${kind}View .cancel-workspace`).count(),0);
+  assert.equal(await page.locator('#workspaceView form').count(),0);
+  assert.equal(await page.locator('#workspaceView .cancel-workspace').count(),0);
   assert.equal(await rows(kind).count(),0);
   assert.equal(await page.locator('#addStudentBtn').isVisible(),true);
   assert.equal(await page.locator(`#${kind}LetterModal`).isVisible(),false);
@@ -76,13 +76,13 @@ try{
   await modal.waitFor({state:'hidden'});assert.equal(await rows(kind).count(),count);
   assert.equal(await page.locator('#modalBackdrop').isVisible(),false);
   const row=rows(kind).filter({hasText:name});
-  await row.locator('[data-letter-open]').click();await modal.waitFor({state:'visible'});
+  await row.locator('.student-cell').click();await modal.waitFor({state:'visible'});
   assert.equal(await form.locator('[name="fullName"]').inputValue(),name);
   assert.equal(await page.locator(`#${kind}SaveCase`).textContent(),'Save changes');
   await form.locator('[name="fullName"]').fill(name+' EDITED');
   await page.locator(`#${kind}SaveCase`).click();await modal.waitFor({state:'hidden'});
   assert.equal(await rows(kind).count(),count,'editing must not duplicate the case');
-  await rows(kind).filter({hasText:name+' EDITED'}).locator('[data-letter-open]').click();
+  await rows(kind).filter({hasText:name+' EDITED'}).locator('.student-cell').click();
   await page.evaluate(kind=>{
    const key={cancel:'BUICCancelLetter',graduated:'BUICGraduatedLetter',criminal:'BUICCriminalRecord'}[kind];
    const original=window[key];
