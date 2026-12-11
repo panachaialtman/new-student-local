@@ -58,7 +58,7 @@
   function detect(xml) {
     if(!/<w:document\b/.test(xml))throw new Error('Use a standard Word .docx file with the normal-case letter layout.');
     validateXml(xml);
-    if(/<w:(?:ins|del|moveFrom|moveTo|sdt|fldSimple|instrText|footnoteReference|endnoteReference|commentRangeStart|altChunk|object)\b/.test(xml)) {
+    if(/<w:(?:ins|del|moveFrom|moveTo|sdt|fldSimple|fldChar|instrText|footnoteReference|endnoteReference|commentReference|commentRangeStart|commentRangeEnd|altChunk|object)\b/.test(xml)) {
       throw new Error('This file contains tracked changes, linked fields, comments or embedded content. Save a plain .docx copy in Word before batch editing it.');
     }
     const ps=paragraphs(xml), starts=ps.filter(p=>/^\s*ที่\s*มกท\s*\/\s*ศนช\./.test(p.text));
@@ -363,7 +363,8 @@
     xml=xml.replace(/(<w:body\b[^>]*>)[\s\S]*(<\/w:body>)/,(_,open,close)=>open+content+current.content+current.section+close);
     put(base,'word/document.xml',xml);
     put(base,'word/_rels/document.xml.rels',relXml.replace('</Relationships>',addedRels.join('')+'</Relationships>'));
-    for(const [path] of base)if(/^word\/BE\d+_(?:header|footer)/.test(path))typeAdd.push('<Override PartName="/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.'+(path.includes('_header')?'header':'footer')+'+xml"/>');
+    const existingTypes=new Set([...baseTypes.matchAll(/<Override\b[^>]*\/>/g)].map(m=>attr(m[0],'PartName')));
+    for(const [path] of base)if(/^word\/BE\d+_(?:header|footer)/.test(path)&&!existingTypes.has('/'+path))typeAdd.push('<Override PartName="/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.'+(path.includes('_header')?'header':'footer')+'+xml"/>');
     put(base,'[Content_Types].xml',baseTypes.replace('</Types>',typeAdd.join('')+'</Types>'));
     for(const [path,file] of base)if(path.endsWith('.xml')||path.endsWith('.rels'))validateXml(dec.decode(file.data));
     return new Blob([await ZipLite.writeZip(base)],{type:MIME});

@@ -84,6 +84,7 @@ test('an imported existing multi-letter batch has separate selectable targets fo
 });
 test('combined output keeps ordered bodies, page settings, images, hyperlinks, headers and style conflicts',async()=>{
   const a=await sample(),b=await sample({fullName:'SAMPLE TWO',documentNo:'QA-1002',programType:'graduate',studentId:'7690000002'},'duangthida');
+  a.files.set('word/styles.xml',{name:'word/styles.xml',data:enc.encode(dec.decode(a.files.get('word/styles.xml').data).replace('</w:styles>','<w:style w:type="paragraph" w:styleId="QAStyle"><w:name w:val="QAStyle"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="222222"/></w:rPr></w:style></w:styles>'))});
   const files=new Map(b.files), set=(p,t)=>files.set(p,{name:p,data:enc.encode(t)});
   const image=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFioAAAAASUVORK5CYII=','base64'));
   files.set('word/media/qa.png',{name:'word/media/qa.png',data:image});
@@ -107,6 +108,7 @@ test('combined output keeps ordered bodies, page settings, images, hyperlinks, h
   assert.equal((xml.match(/<w:sectPr\b/g)||[]).length,3);
   assert.equal((xml.match(/w:type="nextPage"|w:val="nextPage"/g)||[]).length,2);
   assert(xml.includes('w:left="1200"'));assert(xml.includes('BE1_QAStyle'));
+  const styles=dec.decode(result.get('word/styles.xml').data);assert(styles.includes('w:styleId="QAStyle"'));assert(styles.includes('w:styleId="BE1_QAStyle"'));
   assert(xml.includes('r:embed="BE1_rImage"'));assert(xml.includes('r:id="BE1_rLink"'));assert(xml.includes('BE1_QAAnchor'));
   assert.deepEqual(result.get('batch_edit_1/word/media/qa.png').data,image);
   assert(dec.decode(result.get('batch_edit_1/word/header1.xml').data).includes('ONLY SECOND HEADER'));
@@ -133,6 +135,8 @@ test('reviewer boxes survive and an already combined Word file can be edited and
   const edited=engine.editedFiles(parsed,{'1':{signatory:'duangthida'}});
   const again=await engine.combine([edited.files,out.files]);
   const result=await engine.read(await again.arrayBuffer(),'Recombined.docx');assert.equal(result.letters.length,3);
+  const types=dec.decode(result.files.get('[Content_Types].xml').data),overrides=[...types.matchAll(/PartName="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(overrides).size,overrides.length,'Content type overrides stay unique after another merge');
   const shapeIds=[...result.xml.matchAll(/<v:shape\b[^>]*\bid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(shapeIds).size,3);assert.equal((text(result.xml).match(/QA checker/g)||[]).length,3);
   assert.equal((result.xml.match(/<w:sectPr\b/g)||[]).length,3);
