@@ -126,7 +126,7 @@ try{
  await frame.locator('[data-case-id="dept-first"]').waitFor();await frame.locator('#selectAll').click();await frame.locator('#departmentTableBtn').click();
  assert.deepEqual(await frame.locator('.department-table th').allTextContents(),headers);
  assert.equal(await frame.locator('[data-department-id="dept-first"][data-department-field="signDate"]').inputValue(),'2026-11-05');
- await frame.locator('#copyDepartmentBtn').click();await frame.locator('#departmentCopyStatus').waitFor({state:'visible'});
+ await frame.locator('#copyDepartmentBtn').click();await frame.locator('#departmentCopyStatus').filter({hasText:'Rows copied.'}).waitFor({state:'visible'});
  const originalFirst=['Nov 5, 2026','1690123456',"Mr. Sample O'Connor-Jones",'','AA1234','Sep 8, 2029','','Jan 1, 2027','Jul 1, 2027'].join('\t');
  assert((await page.evaluate(()=>navigator.clipboard.readText())).startsWith(originalFirst));
  assert.deepEqual(hubWrites,[],'test must not send student writes to the Hub');assert.deepEqual(errors,[]);
