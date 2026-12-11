@@ -2752,7 +2752,7 @@
       renderCaseList();
       renderSelectionBar();
     }
-    if (view === 'placeholder' || view === 'custom') {
+    if (view === 'placeholder' || view === 'custom' || view === 'batch_edit') {
       state.selected.clear();
       if (el('detailDrawer')?.classList.contains('open')) closeDrawer();
       renderSelectionBar();
@@ -2761,6 +2761,7 @@
       workspace: ['workspaceView', CASE_TYPES[state.activeCategory].label, CASE_TYPES[state.activeCategory].heading],
       placeholder: ['placeholderView', placeholders[placeholderKey] || '', ''],
       custom: ['customView','Custom letters','LETTER TEMPLATE BUILDER'],
+      batch_edit: ['batchEditView','Batch edit','EXISTING WORD LETTERS'],
       batches: ['batchesView', 'Generation history', 'DOCUMENT OUTPUT'],
       programs: ['programsView', 'Academic programs', 'REFERENCE DATA'],
       settings: ['settingsView', 'Workspace settings', 'CONFIGURATION'],
@@ -2777,10 +2778,11 @@
     document.querySelector(activeNav)?.classList.add('active');
     el('pageTitle').textContent = title;
     el('pageEyebrow').textContent = eyebrow;
-    const reserved = view === 'placeholder' || view === 'custom';
+    const reserved = view === 'placeholder' || view === 'custom' || view === 'batch_edit';
     if (el('draftsBtn')) { el('draftsBtn').hidden = reserved; el('draftsBtn').classList.toggle('hidden', reserved); }
-    if (el('addStudentBtn')) { el('addStudentBtn').hidden = view==='placeholder'; el('addStudentBtn').classList.toggle('hidden', view==='placeholder'); }
+    if (el('addStudentBtn')) { el('addStudentBtn').hidden = view==='placeholder'||view==='batch_edit'; el('addStudentBtn').classList.toggle('hidden', view==='placeholder'||view==='batch_edit'); }
     if (view === 'custom') window.BUICCustomLetters?.open();
+    if (view === 'batch_edit') window.BUICBatchEdit?.open();
     if (view === 'programs') renderProgramTable();
     if (view === 'batches') renderBatchHistory();
     if (view === 'settings') { switchSettingsTab(activeSettingsTab); refreshTemplateStatus().catch(console.error); }
@@ -3663,6 +3665,7 @@
       void addStudentFromForm(e.currentTarget);
     });
     window.addEventListener('buic-student-memory-selected',e=>{
+      if(el('batchEditView')?.classList.contains('active'))return;
       if(el('customView')?.classList.contains('active')){window.BUICCustomLetters?.useRemembered(e.detail);return;}
       applyRememberedStudentToEntry(e.detail);
     });

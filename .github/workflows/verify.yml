@@ -20,6 +20,8 @@ jobs:
         run: |
           node --check app.js
           node --check docx-engine.js
+          node --check batch-edit-engine.js
+          node --check batch-edit.js
           node --check cancel-letter.js
           node --check graduated-letter.js
           node --check criminal-record-letter.js
@@ -34,6 +36,8 @@ jobs:
         run: |
           node tests/review-box-groups.test.cjs
           node --test tests/current-student-attachment.test.cjs
+          node --test tests/batch-edit-engine.test.cjs
+          python3 tests/batch-edit-package.test.py
           node --test tests/transfer-letter.test.cjs
           node --test tests/department-table.test.cjs
           node --test tests/custom-letter-engine.test.cjs
@@ -55,6 +59,8 @@ jobs:
           node tests/letter-case-dialogs-browser.mjs
       - name: Exercise shared special-case tables and batch letters
         run: node tests/special-case-table-browser.mjs
+      - name: Exercise imported Word batch edits and combined output
+        run: node tests/batch-edit-browser.mjs
       - name: Exercise editable department table and Excel output
         run: node tests/department-table-browser.mjs
       - name: Exercise Custom Letter Builder and generated Word files
