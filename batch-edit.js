@@ -3,7 +3,7 @@
   const engine=()=>window.BUICBatchEditEngine;
   const escape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
   const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const model={files:[],shared:{issueDate:{enabled:false,value:today()},signatory:{enabled:false,value:'somyot'}},revision:0,prepared:null,busy:false,nextId:1};
+  const model={files:[],shared:{issueDate:{enabled:false,value:today()},signatory:{enabled:false,value:'somyot'}},busy:false,nextId:1,queuedFiles:[]};
   let root;
   const el=id=>document.getElementById(id);
   const signatoryOptions=value=>Object.entries(engine().SIGNATORIES).map(([key,p])=>'<option value="'+key+'" '+(key===value?'selected':'')+'>'+escape(p.name)+'</option>').join('');
@@ -31,17 +31,15 @@
     return result;
   }
   function invalidate() {
-    model.revision++;model.prepared=null;
-    if(el('batchEditReview'))el('batchEditReview').hidden=true;
-    if(el('batchEditDownload'))el('batchEditDownload').disabled=true;
     if(el('batchEditError'))el('batchEditError').textContent='';
+    if(el('batchEditStatus')&&!model.busy)el('batchEditStatus').textContent='';
     updateCount();
   }
   function updateCount() {
     if(!root)return;
     const files=model.files.filter(f=>f.included&&f.doc), letters=files.reduce((n,f)=>n+f.doc.letters.length,0);
     el('batchEditCount').textContent=files.length+' file'+(files.length===1?'':'s')+' · '+letters+' letter'+(letters===1?'':'s');
-    el('batchEditPrepare').disabled=model.busy||!letters;
+    el('batchEditDownload').disabled=model.busy||!letters;
     el('batchEditClear').disabled=model.busy||!model.files.length;
   }
   function fieldRow(file,letter,spec) {
@@ -74,10 +72,11 @@
       else if(n.dataset.wasDisabled!==undefined){n.disabled=n.dataset.wasDisabled==='true';delete n.dataset.wasDisabled;}
     });
     updateCount();
+    if(!value&&model.queuedFiles.length){const files=model.queuedFiles.splice(0);queueMicrotask(()=>void addFiles(files));}
   }
   async function addFiles(list) {
-    if(model.busy)return;
     const incoming=Array.from(list||[]);if(!incoming.length)return;
+    if(model.busy){model.queuedFiles.push(...incoming);return;}
     invalidate();busy(true,'Reading Word files…');
     try {
       const total=model.files.reduce((n,f)=>n+f.size,0)+incoming.reduce((n,f)=>n+f.size,0);
@@ -93,45 +92,79 @@
     } catch(e){el('batchEditError').textContent=e.message;}
     finally {busy(false);el('batchEditInput').value='';}
   }
-  async function prepare() {
+  async function download() {
     if(model.busy)return;
-    invalidate();const revision=model.revision;
+    invalidate();
     const files=model.files.filter(f=>f.included&&f.doc);if(!files.length)return;
-    busy(true,'Checking selected changes and preparing the combined Word file…');
+    busy(true,'Creating your combined Word file…');
+    el('batchEditDownload').textContent='Creating Word file…';
     try {
-      const edited=[],reviews=[];
+      const edited=[];
       for(const file of files) {
-        try {const result=engine().editedFiles(file.doc,changes(file));edited.push(result.files);reviews.push({file,changes:result.review});}
+        try {edited.push(engine().editedFiles(file.doc,changes(file)).files);}
         catch(e){throw new Error(file.name+': '+e.message);}
       }
       const blob=await engine().combine(edited);
-      if(model.revision!==revision)return;
-      const letters=files.reduce((n,f)=>n+f.doc.letters.length,0), count=reviews.reduce((n,r)=>n+r.changes.length,0);
-      model.prepared={blob,letters};
-      el('batchEditReviewBody').innerHTML=reviews.map(({file,changes:items})=>'<section class="be-review-file"><h3>'+escape(file.name)+'</h3>'+(!items.length?'<p>Included unchanged. No selected text differs from the original.</p>':'<div class="be-review-scroll"><table><thead><tr><th>Letter / field</th><th>Original</th><th>New value</th></tr></thead><tbody>'+items.map(c=>'<tr><th>'+escape(file.doc.letters.find(l=>l.id===c.letterId).name)+'<small>'+escape(c.label)+'</small></th><td>'+escape(c.before)+'</td><td class="be-new">'+escape(c.after)+'</td></tr>').join('')+'</tbody></table></div>')+'</section>').join('');
-      el('batchEditReviewSummary').textContent=count+' field change'+(count===1?'':'s')+' in '+letters+' letter'+(letters===1?'':'s')+'. Files will appear in the order shown above.';
-      el('batchEditReview').hidden=false;
-      el('batchEditReview').scrollIntoView({behavior:'smooth',block:'start'});
-      el('batchEditReviewTitle').focus({preventScroll:true});
-    } catch(e) {el('batchEditError').textContent=e.message||'The Word file could not be prepared.';}
-    finally {busy(false);el('batchEditDownload').disabled=!model.prepared;}
+      const letters=files.reduce((n,f)=>n+f.doc.letters.length,0),url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download='Batch_Edited_'+letters+'_Letters_'+today()+'.docx';document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      busy(false,'Combined Word file downloaded. Your original files are unchanged.');
+    } catch(e) {el('batchEditError').textContent=e.message||'The Word file could not be created.';busy(false);}
+    finally {el('batchEditDownload').textContent='Download one Word file';}
+  }
+
+  function bindPageDrop() {
+    const cleanups=[],overlays=[];let hideTimer;
+    const active=()=>{
+      if(!el('batchEditView')?.classList.contains('active'))return false;
+      const frame=window.frameElement;
+      if(frame){
+        const pane=frame.closest('.workspace-pane');
+        if(pane&&!pane.classList.contains('active'))return false;
+        const rect=frame.getBoundingClientRect(),style=frame.ownerDocument.defaultView.getComputedStyle(frame);
+        if(!rect.width||!rect.height||style.visibility==='hidden'||frame.hidden)return false;
+      }
+      return true;
+    };
+    const filesOnly=e=>Array.from(e.dataTransfer?.types||[]).includes('Files')||Array.from(e.dataTransfer?.items||[]).some(item=>item.kind==='file');
+    const hide=()=>{clearTimeout(hideTimer);overlays.forEach(node=>node.style.display='none');};
+    const attach=doc=>{
+      const overlay=doc.createElement('div');overlay.className='be-page-drop';overlay.setAttribute('aria-hidden','true');
+      Object.assign(overlay.style,{display:'none',position:'fixed',inset:'10px',zIndex:'2147483000',pointerEvents:'none',border:'2px dashed #285bc1',borderRadius:'12px',background:'rgba(239,245,255,.87)',placeItems:'center'});
+      overlay.innerHTML='<span style="max-width:90%;padding:20px 28px;border-radius:12px;background:white;box-shadow:0 8px 36px #132c4726;font:600 18px/1.5 system-ui,sans-serif;color:#203e6b;text-align:center">Drop Word files to add to this batch</span>';
+      doc.body.appendChild(overlay);overlays.push(overlay);
+      const over=e=>{
+        if(!active()||!filesOnly(e))return;
+        e.preventDefault();e.stopImmediatePropagation();e.dataTransfer.dropEffect='copy';
+        overlay.style.display='grid';clearTimeout(hideTimer);hideTimer=setTimeout(hide,1500);
+      };
+      const drop=e=>{
+        if(!active()||!filesOnly(e))return;
+        e.preventDefault();e.stopImmediatePropagation();hide();void addFiles(e.dataTransfer.files);
+      };
+      const leave=e=>{if(!e.relatedTarget){clearTimeout(hideTimer);hideTimer=setTimeout(hide,80);}};
+      const key=e=>{if(e.key==='Escape')hide();};
+      for(const [name,handler] of [['dragenter',over],['dragover',over],['drop',drop],['dragleave',leave],['dragend',hide],['keydown',key]]){
+        doc.addEventListener(name,handler,true);cleanups.push(()=>doc.removeEventListener(name,handler,true));
+      }
+    };
+    const start=()=>{
+      attach(document);
+      // Website Everything embeds this workspace on the same origin. The outer
+      // header and margins belong to its document, so listen there as well.
+      try{if(window.parent!==window&&window.parent.location.origin===location.origin)attach(window.parent.document);}catch{}
+    };
+    const stop=()=>{hide();cleanups.splice(0).forEach(fn=>fn());overlays.splice(0).forEach(node=>node.remove());};
+    start();window.addEventListener('pagehide',stop);
+    window.addEventListener('pageshow',event=>{if(event.persisted)start();});
+    window.addEventListener('blur',hide);
   }
   function bind() {
     el('batchEditChoose').addEventListener('click',()=>el('batchEditInput').click());
     el('batchEditInput').addEventListener('change',e=>void addFiles(e.target.files));
-    const drop=el('batchEditDrop');
-    for(const type of ['dragenter','dragover'])drop.addEventListener(type,e=>{e.preventDefault();if(!model.busy)drop.classList.add('be-dragging');});
-    for(const type of ['dragleave','drop'])drop.addEventListener(type,e=>{e.preventDefault();drop.classList.remove('be-dragging');});
-    drop.addEventListener('drop',e=>void addFiles(e.dataTransfer.files));
-    el('batchEditPrepare').addEventListener('click',()=>void prepare());
+    bindPageDrop();
     el('batchEditClear').addEventListener('click',()=>{if(model.busy)return;model.files=[];invalidate();renderFiles();});
-    el('batchEditDownload').addEventListener('click',()=>{
-      if(!model.prepared||model.busy)return;
-      const url=URL.createObjectURL(model.prepared.blob),a=document.createElement('a');
-      a.href=url;a.download='Batch_Edited_'+model.prepared.letters+'_Letters_'+today()+'.docx';document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),30000);
-      el('batchEditStatus').textContent='Combined Word file downloaded. Your original files are unchanged.';
-    });
+    el('batchEditDownload').addEventListener('click',()=>void download());
     root.addEventListener('input',e=>{
       if(model.busy)return;
       const input=e.target;
@@ -168,15 +201,14 @@
   function open() {
     if(root)return;
     root=el('batchEditRoot');if(!root||!engine())return;
-    root.innerHTML='<div class="be-intro"><div><h2>Update existing Word letters</h2><p>Choose what changes. Review every replacement. Download one Word file.</p></div><span class="be-format">Normal-case letters · .docx</span></div>'+
-      '<div class="be-drop" id="batchEditDrop"><div><strong>Drop Word files here</strong><p>One letter or an existing batch per file. Add files from more than one folder.</p></div><button class="btn primary" id="batchEditChoose">＋ Add Word files</button><input id="batchEditInput" type="file" accept=".docx,.doc" multiple hidden /><small>Files stay in this browser session. Older .doc files must first be saved as .docx in Word.</small></div>'+
+    root.innerHTML='<div class="be-intro"><div><h2>Update existing Word letters</h2><p>Add your files, choose what changes, then download one Word file.</p></div><span class="be-format">Normal-case letters · .docx</span></div>'+
+      '<div class="be-drop" id="batchEditDrop"><div><strong>Drop Word files anywhere on this page</strong><p>One letter or an existing batch per file. Add files from more than one folder.</p></div><button class="btn primary" id="batchEditChoose">＋ Add Word files</button><input id="batchEditInput" type="file" accept=".docx,.doc" multiple hidden /><small>Files stay in this browser session. Older .doc files must first be saved as .docx in Word.</small></div>'+
       '<div class="be-layout"><aside class="be-shared"><h3>Apply across selected files</h3><p>Nothing changes until you select a field.</p>'+['issueDate','signatory'].map(key=>{
         const label=engine().FIELDS.find(f=>f.key===key).label;
         return '<div class="be-shared-field"><label><input type="checkbox" data-shared-toggle="'+key+'" /> '+escape(label)+'</label>'+control(key,model.shared[key].value,true,'id="batchEditShared_'+key+'" data-shared-value="'+key+'" aria-label="New '+escape(label)+' for selected files"')+'</div>';
       }).join('')+'<p class="be-help">Changing the date leaves the document number year, passport dates and visa dates as they are. To change other fields, expand a letter on the right.</p><p class="be-help">Signatory changes replace the printed name and position. Existing pictures stay in place.</p></aside><div><div class="be-list-title"><h3>Files & individual edits</h3><button class="btn subtle" id="batchEditClear" disabled>Clear files</button></div><div id="batchEditFiles"></div></div></div>'+
       '<div class="be-error" id="batchEditError" role="alert"></div><div class="be-status" id="batchEditStatus" role="status" aria-live="polite"></div>'+
-      '<section class="be-review" id="batchEditReview" hidden><h2 id="batchEditReviewTitle" tabindex="-1">Review changes</h2><p id="batchEditReviewSummary"></p><p>Existing fonts and spacing are kept. Longer replacement text may wrap in Word.</p><div id="batchEditReviewBody"></div></section>'+
-      '<div class="be-bottom"><div><strong id="batchEditCount">0 files · 0 letters</strong><small>Original Word files stay unchanged.</small></div><div class="be-bottom-actions"><button class="btn" id="batchEditPrepare" disabled>Review changes</button><button class="btn primary" id="batchEditDownload" disabled>Download one Word file</button></div></div>';
+      '<div class="be-bottom"><div><strong id="batchEditCount">0 files · 0 letters</strong><small>Original Word files stay unchanged.</small></div><div class="be-bottom-actions"><button class="btn primary" id="batchEditDownload" disabled>Download one Word file</button></div></div>';
     bind();renderFiles();
   }
   window.BUICBatchEdit={open};
