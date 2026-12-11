@@ -300,12 +300,27 @@
       const sourceXml=xmlOf(source,'word/document.xml');xml=rootNamespaces(xml,sourceXml);
       const next=body(sourceXml), ids={}, sourceRels=relationships(xmlOf(source,'word/_rels/document.xml.rels'));
       const sourceTypes=xmlOf(source,'[Content_Types].xml');
-      for(const [path,file] of source) {
-        if(path==='[Content_Types].xml'||path==='_rels/.rels'||path.endsWith('/'))continue;
+      const globals=new Set(['styles','settings','theme','fontTable','webSettings','numbering','footnotes','endnotes']);
+      // Copy the referenced resource graph, rather than adding duplicate main
+      // documents, core properties or inactive global Word parts to the package.
+      const resources=new Set();
+      const visit=path=>{
+        if(resources.has(path))return;
+        if(!source.has(path))throw new Error('A Word resource is missing: '+path);
+        resources.add(path);
+        const slash=path.lastIndexOf('/'), relPath=path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels';
+        if(source.has(relPath)){
+          resources.add(relPath);
+          for(const re of relationships(xmlOf(source,relPath)))if(attr(re,'TargetMode')!=='External')visit(resolve(path,attr(re,'Target')));
+        }
+      };
+      for(const re of sourceRels)if(!globals.has(relType(re))&&attr(re,'TargetMode')!=='External')visit(resolve('word/document.xml',attr(re,'Target')));
+      for(const path of resources) {
+        const file=source.get(path);
         const name=folder+path;
         if(base.has(name))throw new Error('The document already contains a batch with conflicting resource names. Export this selection as separate batches.');
         let data=file.data;
-        if(/^word\/(?:header|footer)\d+\.xml$/.test(path))data=enc.encode(updateNumbers(updateStyles(dec.decode(data))));
+        if(path.endsWith('.xml'))data=enc.encode(updateNumbers(updateStyles(dec.decode(data))));
         if(path.endsWith('.rels')) {
           let rel=dec.decode(data);
           rel=rel.replace(/<Relationship\b[^>]*\/>/g,t=>attr(t,'TargetMode')!=='External'&&attr(t,'Target').startsWith('/')?replaceAttr(t,'Target','/'+folder+attr(t,'Target').slice(1)):t);
@@ -322,7 +337,7 @@
       for(const rel of sourceRels) {
         const oldId=attr(rel,'Id');ids[oldId]=prefix+oldId;
         const type=relType(rel);
-        if(['styles','settings','theme','fontTable','webSettings','numbering','footnotes','endnotes'].includes(type)) {
+        if(globals.has(type)) {
           const existing=relationships(relXml).find(r=>relType(r)===type);
           if(existing)ids[oldId]=attr(existing,'Id');
           continue;

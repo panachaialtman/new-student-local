@@ -23,6 +23,9 @@ for filename in ['batch-edit-combined.docx', 'batch-edit-original.docx', 'batch-
                         assert resolved in names, (name, resolved)
         doc = ET.fromstring(package.read('word/document.xml'))
         if filename == 'batch-edit-combined.docx':
+            types = ET.fromstring(package.read('[Content_Types].xml'))
+            for suffix in ['wordprocessingml.document.main+xml', 'core-properties+xml']:
+                assert sum(t.get('ContentType', '').endswith(suffix) for t in types) == 1
             sections = doc.findall('.//w:sectPr', NS)
             assert len(sections) == 3
             assert [s.find('w:pgMar', NS).get('{'+NS['w']+'}left') for s in sections] == ['1440', '1200', '1440']

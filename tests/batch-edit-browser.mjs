@@ -58,6 +58,7 @@ try {
   for(const item of verified.values){assert.match(item.signatory,/ดวงธิดา/);assert.equal(item.passportExpiry,'8  กันยายน  2573');assert.equal(item.currentStayUntil,'31  มกราคม  2570');}
   assert(verified.hasImage);
   assert.deepEqual(await page.evaluate(()=>VisaDB.getState('workspace_v02')),originalState);assert.deepEqual(writes,[]);
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await page.screenshot({path:'test-results/batch-edit-review-desktop.png',fullPage:true});
   await page.locator('#batchEditShared_issueDate').fill('2027-02-03');
   assert.equal(await page.locator('#batchEditReview').isVisible(),false);assert.equal(await page.locator('#batchEditDownload').isDisabled(),true);
@@ -76,12 +77,15 @@ try {
   await page.waitForFunction(()=>document.querySelectorAll('[data-file-card]').length===3&&!document.getElementById('batchEditPrepare').disabled);
   await page.locator('[data-include="4"]').uncheck();assert.match(await page.locator('#batchEditCount').innerText(),/2 files/);
   await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.getElementById('sidebar').getBoundingClientRect().right<=0);
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await page.screenshot({path:'test-results/batch-edit-files-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   await page.locator('[data-file-card="1"] summary').click();
   assert.equal(await passport.isChecked(),true);
   await page.locator('[data-file-card="1"] summary').click();
   await page.locator('#batchEditPrepare').click();await page.locator('#batchEditReview').waitFor();
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await page.screenshot({path:'test-results/batch-edit-review-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   await page.locator('#batchEditClear').click();assert.equal(await page.locator('[data-file-card]').count(),0);
